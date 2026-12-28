@@ -39,11 +39,11 @@ Copy `.env.example` to `.env` and set:
 | `POSTGRES_ADMIN_PASSWORD` | Bootstrap administrator password. |
 | `APP_DB_USER` | Restricted app role used by the API and integration tests. |
 | `APP_DB_PASSWORD` | App role password. |
-| `CORS_ORIGINS` | Comma-separated browser origins allowed by Express. Set this to your public site origin (for example `http://<EC2_PUBLIC_IP>`); defaults to `http://localhost` for local use. |
+| `CORS_ORIGINS` | Optional comma-separated extra browser origins, mainly for local Vite development. Leave blank on EC2; the public same-origin Nginx site is allowed automatically, so a changing public IP is not needed here. |
 | `SESSION_SECRET` | At least 32 random characters used to sign session cookies. |
 | `COOKIE_SECURE` | Set `true` to force the Secure cookie flag; otherwise HTTPS is detected through Nginx. |
 
-Use long random hexadecimal database passwords so URL construction for `DATABASE_URL` and `TEST_DATABASE_URL` does not need special-character escaping. Generate `SESSION_SECRET` with `openssl rand -hex 32` on EC2. Do not commit `.env`, paste credentials into Git, or place SSH keys in the repository. On EC2, set permissions with `chmod 600 .env`.
+Use long random hexadecimal database passwords so URL construction for `DATABASE_URL` and `TEST_DATABASE_URL` does not need special-character escaping. Generate `SESSION_SECRET` with `openssl rand -hex 32` on EC2. Leave `CORS_ORIGINS` blank on EC2; Nginx forwards the request host and protocol so Express recognizes the current public origin without a fixed IP. Do not commit `.env`, paste credentials into Git, or place SSH keys in the repository. On EC2, set permissions with `chmod 600 .env`.
 
 ## Local preparation (Windows PowerShell)
 
@@ -139,7 +139,7 @@ chmod 600 .env
 docker compose config -q
 ```
 
-Set unique, long hexadecimal values for both passwords and set `CORS_ORIGINS` to the exact origin visitors use (including `https://` when TLS is configured). The exact values must stay private. Do not use a development or production database URL from another environment: Compose creates its own PostgreSQL container and constructs both URLs for this deployment.
+Set unique, long hexadecimal values for both passwords. Leave `CORS_ORIGINS` blank on EC2; do not pin it to the EC2 public IP. The exact secret values must stay private. Do not use a development or production database URL from another environment: Compose creates its own PostgreSQL container and constructs both URLs for this deployment.
 
 ### Build sequentially and start
 

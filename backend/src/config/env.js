@@ -11,7 +11,7 @@ export const env = {
   databaseUrl: process.env.DATABASE_URL || '',
   sessionSecret: process.env.SESSION_SECRET || '',
   cookieSecure: booleanFromEnv(process.env.COOKIE_SECURE),
-  corsOrigins: (process.env.CORS_ORIGINS || 'http://localhost:5173')
+  corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
     .split(',').map((origin) => origin.trim()).filter(Boolean),
   dbSsl: booleanFromEnv(process.env.DB_SSL),
 };

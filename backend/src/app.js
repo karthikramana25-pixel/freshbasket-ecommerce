@@ -22,17 +22,23 @@ export function createApp({
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(cors({
-    origin(origin, callback) {
-      if (!origin || corsOrigins.includes(origin)) return callback(null, true);
-      return callback(new AppError(403, 'CORS_ORIGIN_DENIED', 'This origin is not allowed.'));
-    },
+  const corsOptions = {
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Idempotency-Key', 'X-CSRF-Token'],
     exposedHeaders: ['Idempotent-Replay'],
     credentials: true,
     maxAge: 600,
-  }));
+  };
+  app.use((request, response, next) => {
+    const origin = request.get('Origin');
+    if (!origin) return next();
+
+    const requestOrigin = `${request.protocol}://${request.get('host')}`;
+    if (origin !== requestOrigin && !corsOrigins.includes(origin)) {
+      return next(new AppError(403, 'CORS_ORIGIN_DENIED', 'This origin is not allowed.'));
+    }
+    return cors({ ...corsOptions, origin })(request, response, next);
+  });
   app.use(express.json({ limit: '100kb' }));
   app.use(createSessionMiddleware({ store: sessionStore, secret: sessionSecret }));
 

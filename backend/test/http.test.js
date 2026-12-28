@@ -50,6 +50,12 @@ test('HTTP routes return health, catalog data, not-found, and validation respons
       assert.equal((await fetch(`${baseUrl}/api/products/unknown`)).status, 404);
     });
     await suite.test('reject malformed orders and disallowed CORS origins', async () => {
+      const sameOrigin = await fetch(`${baseUrl}/api/health`, { headers: { Origin: baseUrl } });
+      assert.equal(sameOrigin.status, 200);
+      assert.equal(sameOrigin.headers.get('Access-Control-Allow-Origin'), baseUrl);
+      assert.equal(sameOrigin.headers.get('Access-Control-Allow-Credentials'), 'true');
+      const configuredOrigin = await fetch(`${baseUrl}/api/health`, { headers: { Origin: 'http://localhost:5173' } });
+      assert.equal(configuredOrigin.status, 200);
       const noKey = await fetch(`${baseUrl}/api/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       assert.equal(noKey.status, 400);
       const badQuantity = await fetch(`${baseUrl}/api/orders`, {

@@ -39,7 +39,7 @@ The API listens at `http://localhost:4000`. The additive migration creates `user
 
 Successful responses are wrapped in `data`; failures use `error.code`, `error.message`, and optional `error.details`.
 
-The browser requests `GET /api/auth/csrf`, then sends the returned token in `X-CSRF-Token` on register, login, and logout. Session cookies are HttpOnly and are never copied into localStorage. Passwords use Argon2id. `/api/auth/me` requires a valid, unexpired session. Login is limited to five attempts per IP per 15 minutes. Registration only creates customer accounts; no administrator credentials are created.
+The browser requests `GET /api/auth/csrf`, then sends the returned token in `X-CSRF-Token` on register, login, and logout. Session cookies are HttpOnly and are never copied into localStorage. Passwords use Argon2id. `/api/auth/me` requires a valid, unexpired session. Login is limited to five attempts per IP per 15 minutes. Registration only creates customer accounts; no administrator credentials are created. Same-origin requests are allowed using the forwarded host/protocol; `CORS_ORIGINS` is only for additional origins such as Vite development.
 
 ```text
 GET  /api/health
