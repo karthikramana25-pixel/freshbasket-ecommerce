@@ -1,0 +1,84 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Nunito+Sans:wght@600;700;800;900&display=swap');
+
+:root {
+  font-family: 'DM Sans', Arial, sans-serif;
+  color: #1f3027;
+  background: #fff;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --green: #1d804c;
+  --dark-green: #0e3d28;
+  --heading: #103f2a;
+  --mint: #edf6ef;
+  --soft: #f5f9f6;
+  --muted: #64746a;
+  --lime: #a4d95b;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, input { font: inherit; }
+a { color: inherit; text-decoration: none; }
+button { cursor: pointer; }
+img { display: block; max-width: 100%; }
+h1, h2, h3 { font-family: 'Nunito Sans', 'DM Sans', sans-serif; color: var(--heading); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.button { border: 0; border-radius: 999px; min-height: 46px; padding: 0 24px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; transition: background .18s ease, transform .18s ease; }
+.button:hover { transform: translateY(-1px); }
+.button-primary { background: var(--green); color: #fff; }
+.button-primary:hover { background: #176d40; }
+
+.site-header { height: 94px; padding: 0 max(5.85vw, 28px); display: flex; align-items: center; justify-content: space-between; gap: 28px; background: #fff; border-bottom: 1px solid #e5ebe6; position: relative; z-index: 2; }
+.brand { display: inline-flex; align-items: center; gap: 12px; color: var(--dark-green); font-family: 'Nunito Sans', sans-serif; font-size: 27px; font-weight: 900; white-space: nowrap; }
+.brand-mark { width: 36px; height: 36px; border-radius: 50%; background: var(--green); display: inline-block; flex: 0 0 auto; }
+.main-nav { display: flex; align-items: center; gap: clamp(22px, 3.2vw, 48px); margin-left: auto; }
+.main-nav a, .login-link { font-size: 17px; font-weight: 600; }
+.main-nav a.active { color: var(--green); }
+.header-search { width: 170px; height: 44px; border-radius: 30px; background: #f1f5f2; padding: 0 20px; display: flex; align-items: center; }
+.header-search input { width: 100%; border: 0; outline: 0; background: transparent; color: #263a2e; }
+.header-search input::placeholder { color: #69796e; }
+.header-cart { min-width: 142px; }
+
+.site-footer { background: var(--dark-green); color: #fff; padding: 68px max(5.85vw, 28px) 26px; }
+.footer-main { display: grid; grid-template-columns: 1.8fr .85fr .85fr 1.2fr .55fr; gap: 36px; min-height: 214px; }
+.footer-brand { color: #fff; font-size: 27px; }
+.footer-brand .brand-mark { background: var(--lime); }
+.footer-brand-block p { color: #c6d8cc; line-height: 1.55; margin-top: 22px; }
+.footer-column { display: flex; flex-direction: column; align-items: flex-start; gap: 11px; line-height: 1.35; }
+.footer-column h2 { color: var(--lime); font: 700 16px 'DM Sans', sans-serif; margin: 4px 0 4px; }
+.footer-column a, .footer-column span { color: #f1f6f2; }
+.footer-column a:hover, .footer-bottom a:hover { text-decoration: underline; }
+.footer-bottom { border-top: 1px solid rgba(215, 236, 219, .2); padding-top: 28px; display: flex; justify-content: space-between; color: #adc5b4; font-size: 14px; }
+
+.product-card { min-width: 0; padding: 16px; background: #fff; border-radius: 18px; display: flex; flex-direction: column; }
+.product-card-image { display: block; overflow: hidden; aspect-ratio: 1 / 1; background: #edf2ee; }
+.product-card-image img { width: 100%; height: 100%; object-fit: cover; }
+.product-card-copy { display: flex; flex-direction: column; align-items: flex-start; flex: 1; }
+.product-name { margin-top: 16px; font-size: 18px; font-weight: 700; line-height: 1.3; }
+.product-meta { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
+.product-price { margin: 12px 0 0; color: var(--green); font-family: 'Nunito Sans', sans-serif; font-size: 24px; font-weight: 900; }
+.add-button { width: 100%; margin-top: auto; min-height: 46px; }
+.product-card:not(.product-card-compact) .add-button { margin-top: 26px; }
+.product-card-compact .product-name { margin-top: 14px; }
+.product-card-compact .add-button { margin-top: 22px; min-height: 40px; font-size: 14px; }
+
+@media (max-width: 1050px) {
+  .site-header { gap: 18px; padding-inline: 28px; }
+  .main-nav { gap: 20px; }
+  .header-search { width: 140px; }
+  .footer-main { grid-template-columns: 1.5fr 1fr 1fr; row-gap: 32px; }
+}
+@media (max-width: 760px) {
+  .site-header { height: auto; min-height: 78px; padding: 16px 20px; gap: 12px 14px; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .brand { font-size: 22px; }
+  .brand-mark { width: 30px; height: 30px; }
+  .main-nav { grid-column: 1 / -1; grid-row: 3; width: 100%; min-width: 0; overflow-x: auto; gap: 24px; padding: 2px 0; }
+  .main-nav a, .login-link { font-size: 15px; white-space: nowrap; }
+  .header-search { grid-column: 1 / -1; grid-row: 2; width: 100%; max-width: none; height: 40px; }
+  .login-link { display: none; }
+  .header-cart { grid-column: 2; grid-row: 1; min-width: auto; min-height: 40px; padding-inline: 18px; }
+  .site-footer { padding: 42px 22px 20px; }
+  .footer-main { grid-template-columns: 1fr 1fr; gap: 28px 20px; }
+  .footer-brand-block { grid-column: 1 / -1; }
+  .footer-bottom { margin-top: 28px; gap: 14px; flex-direction: column; font-size: 12px; }
+}
