@@ -1,8 +1,9 @@
 FROM node:24-alpine AS dependencies
 WORKDIR /app
 RUN npm install --global pnpm@11.25.0
-COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --prod --frozen-lockfile
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN apk add --no-cache python3 make g++ \
+  && pnpm install --prod --frozen-lockfile
 
 FROM node:24-alpine
 ENV NODE_ENV=production PORT=3000

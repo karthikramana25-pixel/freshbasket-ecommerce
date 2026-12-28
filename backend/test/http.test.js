@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
 import { createApp } from '../src/app.js';
 
 const productRow = {
@@ -22,7 +23,11 @@ const fakePool = {
 };
 
 test('HTTP routes return health, catalog data, not-found, and validation responses', async (suite) => {
-  const app = createApp({ databasePool: fakePool, corsOrigins: ['http://localhost:5173'] });
+  const app = createApp({
+    databasePool: fakePool,
+    corsOrigins: ['http://localhost:5173'],
+    sessionSecret: randomBytes(32).toString('hex'),
+  });
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
     server.once('listening', resolve);

@@ -1,29 +1,32 @@
 # SK Organics API
 
-Express and PostgreSQL REST API for the SK Organics storefront. Product/order reads and order placement use PostgreSQL as the source of truth. No authentication or payment gateway is included; the only accepted checkout method is Cash on Delivery.
+Express and PostgreSQL REST API for the FreshBasket storefront. Product/order reads, account authentication, and order placement use PostgreSQL as the source of truth. The only accepted checkout method is Cash on Delivery.
 
 ## Setup
 
 Requirements: Node.js 20 or newer and PostgreSQL 13 or newer.
 
 1. Create a PostgreSQL database named `sk_organics`.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL` and `CORS_ORIGINS`.
+2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `CORS_ORIGINS`, and a random `SESSION_SECRET` of at least 32 characters.
 3. From `backend/`, install dependencies and create/seed the schema:
 
 ```bash
 npm install
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/001_authentication.sql
 npm run dev
 ```
 
-The API listens at `http://localhost:4000`. `schema.sql` adds categories, products, coupons, addresses, orders, order items, idempotency keys, checks, indexes, and an immutable-address trigger. `seed.sql` matches the six frontend products and creates `HARVEST20` at 20%.
+The API listens at `http://localhost:4000`. The additive migration creates `users` and PostgreSQL session storage without altering product or order data. `schema.sql` defines catalog/order tables and constraints; `seed.sql` matches the six frontend products and creates `HARVEST20` at 20%.
 
 ## Files
 
 - `src/app.js`: Express configuration, CORS, JSON parser, API mounts, and error handling.
 - `src/server.js`: environment validation, database startup check, listener, and graceful shutdown.
 - `src/config/env.js`, `src/config/db.js`: dotenv configuration and the `pg` pool.
+- `src/config/session.js`: PostgreSQL-backed sessions and secure cookie settings.
+- `src/auth/`: authentication routes, validation, controller, service, CSRF middleware, and session protection.
 - `src/routes/`: health, category, product, and order route definitions.
 - `src/controllers/`: HTTP request/response handlers.
 - `src/services/`: product lookup, pricing, and transactional order logic.
@@ -36,8 +39,15 @@ The API listens at `http://localhost:4000`. `schema.sql` adds categories, produc
 
 Successful responses are wrapped in `data`; failures use `error.code`, `error.message`, and optional `error.details`.
 
+The browser requests `GET /api/auth/csrf`, then sends the returned token in `X-CSRF-Token` on register, login, and logout. Session cookies are HttpOnly and are never copied into localStorage. Passwords use Argon2id. `/api/auth/me` requires a valid, unexpired session. Login is limited to five attempts per IP per 15 minutes. Registration only creates customer accounts; no administrator credentials are created.
+
 ```text
 GET  /api/health
+GET  /api/auth/csrf
+POST /api/auth/register
+POST /api/auth/login
+POST /api/auth/logout
+GET  /api/auth/me
 GET  /api/categories
 GET  /api/products?category=fruits&search=straw
 GET  /api/products/:id
@@ -91,10 +101,10 @@ Run database-independent tests with:
 npm test
 ```
 
-The PostgreSQL integration test is skipped unless `TEST_DATABASE_URL` points to a dedicated disposable database ending in `_test`. It applies the schema/seed, truncates order fixtures, then tests all endpoints, invalid IDs/quantities, out-of-stock orders, coupon validation, transactional totals and stock, idempotency, historical snapshots, and address immutability. Never point it at a development or production database.
+The PostgreSQL integration test is skipped unless `TEST_DATABASE_URL` points to the dedicated `ecommerce_test` database. It applies the schema, auth migration, and seed, then tests catalog/order behavior plus duplicate registration, login, PostgreSQL session persistence, logout, protected access, and login throttling. Never point it at a development or production database. `test/auth.test.js` exercises the HTTP auth flow with an in-memory test store; production always uses PostgreSQL sessions.
 
 ```bash
-$env:TEST_DATABASE_URL='postgresql://postgres:password@localhost:5432/sk_organics_test'
+$env:TEST_DATABASE_URL='postgresql://ecommerce_app:password@localhost:5433/ecommerce_test'
 npm run test:integration
 ```
 

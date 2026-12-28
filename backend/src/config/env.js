@@ -9,6 +9,8 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number.parseInt(process.env.PORT || '4000', 10),
   databaseUrl: process.env.DATABASE_URL || '',
+  sessionSecret: process.env.SESSION_SECRET || '',
+  cookieSecure: booleanFromEnv(process.env.COOKIE_SECURE),
   corsOrigins: (process.env.CORS_ORIGINS || 'http://localhost:5173')
     .split(',').map((origin) => origin.trim()).filter(Boolean),
   dbSsl: booleanFromEnv(process.env.DB_SSL),
@@ -19,4 +21,5 @@ export function assertServerConfig() {
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
   if (!env.databaseUrl) throw new Error('DATABASE_URL is required. Copy .env.example to .env and configure it.');
+  if (env.sessionSecret.length < 32) throw new Error('SESSION_SECRET must contain at least 32 characters. Configure it in the environment.');
 }

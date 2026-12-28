@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { useAuth } from '../context/AuthContext';
 
 export default function Header() {
   const { itemCount } = useCart();
+  const { user, logout } = useAuth();
+  const [authActionError, setAuthActionError] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -33,7 +37,16 @@ export default function Header() {
         <span className="sr-only">Search products</span>
         <input type="search" placeholder="Search" value={searchValue} onChange={handleSearch} aria-label="Search products" />
       </label>
-      <a className="login-link" href="#login">Login</a>
+      <div className="header-auth">
+        {user ? <>
+          <span className="header-user" title={user.email}>Hi, {user.name.split(' ')[0]}</span>
+          <button className="header-logout" type="button" onClick={async () => {
+            setAuthActionError('');
+            try { await logout(); } catch (error) { setAuthActionError(error.message); }
+          }}>Log out</button>
+        </> : <Link className="login-link" to="/login">Log in</Link>}
+        {authActionError && <span className="header-auth-error" role="alert">{authActionError}</span>}
+      </div>
       <Link to="/cart" className="button button-primary header-cart">Cart ({itemCount})</Link>
     </header>
   );

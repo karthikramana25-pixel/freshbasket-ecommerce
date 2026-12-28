@@ -40,8 +40,10 @@ Copy `.env.example` to `.env` and set:
 | `APP_DB_USER` | Restricted app role used by the API and integration tests. |
 | `APP_DB_PASSWORD` | App role password. |
 | `CORS_ORIGINS` | Comma-separated browser origins allowed by Express. Set this to your public site origin (for example `http://<EC2_PUBLIC_IP>`); defaults to `http://localhost` for local use. |
+| `SESSION_SECRET` | At least 32 random characters used to sign session cookies. |
+| `COOKIE_SECURE` | Set `true` to force the Secure cookie flag; otherwise HTTPS is detected through Nginx. |
 
-Use long random hexadecimal passwords so URL construction for `DATABASE_URL` and `TEST_DATABASE_URL` does not need special-character escaping. Do not commit `.env`, paste credentials into Git, or place SSH keys in the repository. On EC2, set permissions with `chmod 600 .env`.
+Use long random hexadecimal database passwords so URL construction for `DATABASE_URL` and `TEST_DATABASE_URL` does not need special-character escaping. Generate `SESSION_SECRET` with `openssl rand -hex 32` on EC2. Do not commit `.env`, paste credentials into Git, or place SSH keys in the repository. On EC2, set permissions with `chmod 600 .env`.
 
 ## Local preparation (Windows PowerShell)
 
@@ -66,6 +68,14 @@ Invoke-RestMethod http://localhost/api/products
 ```
 
 The schema and seed scripts run only when PostgreSQL initializes an empty volume. Restarting the containers preserves data. Do not run `docker compose down -v` unless you intentionally want to destroy the persistent database volume.
+
+Authentication uses the additive migration in `backend/database/migrations/001_authentication.sql`. The init script applies it on a fresh PostgreSQL volume. For an already initialized deployment, apply it from the repository before restarting the backend; it only creates the auth tables and index:
+
+```bash
+docker compose exec -T database sh -lc 'psql -v ON_ERROR_STOP=1 -U "$APP_DB_USER" -d ecommerce' < backend/database/migrations/001_authentication.sql
+```
+
+The session table is PostgreSQL-backed. Cookies are HttpOnly and SameSite=Lax; HTTPS requests get Secure automatically behind the Nginx proxy. Login and registration use a session-bound CSRF token. The Vite dev server proxies `/api` to `http://127.0.0.1:4000` by default; override with `VITE_API_PROXY` if the backend uses another local port.
 
 ## Push to a private GitHub repository
 
