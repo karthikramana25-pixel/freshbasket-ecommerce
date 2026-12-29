@@ -16,14 +16,15 @@ backend (Express :3000) ----> database (PostgreSQL :5432)
                                   `-- ecommerce_test
 ```
 
-Only the Nginx service publishes a host port (`80:80`). The API and database use `expose`/the private Compose network and have no host port mapping. PostgreSQL stores its data in the named `ecommerce_pgdata` volume. Both app databases are created on the first start; the app schema and seed data are loaded into `ecommerce` only. The test suite builds its own schema and fixtures in `ecommerce_test`.
+Only the Nginx service publishes host ports (`80:80` and `443:443`). HTTP redirects to HTTPS. The API and database use the private Compose network and have no host port mapping. PostgreSQL stores its data in the named `ecommerce_pgdata` volume. Both app databases are created on the first start; the app schema and seed data are loaded into `ecommerce` only. The test suite builds its own schema and fixtures in `ecommerce_test`.
 
 The three services have health checks and restart policies. Memory limits are 128 MB for Nginx, 512 MB for the API, and 512 MB for PostgreSQL. Build images one at a time on the 1.9 GB host to keep peak memory use down.
 
 ## Files
 
 - `docker-compose.yml`: services, private network, persistent volume, health checks, environment wiring, and resource limits.
-- `frontend/Dockerfile`, `frontend/nginx.conf`: production Vite build and Nginx SPA/API proxy.
+- `frontend/Dockerfile`, `frontend/nginx.conf`: production Vite build and Nginx HTTPS SPA/API proxy.
+- `deploy/certs/`: ignored certificate mount; provide `fullchain.pem` and `privkey.pem` on the deployment host.
 - `backend/Dockerfile`: production-only dependencies and Express process.
 - `deploy/postgres/`: first-boot creation of the app role/databases and app schema/seed.
 - `.env.example`: required variable names and placeholders; never put real credentials here.
@@ -41,7 +42,7 @@ Copy `.env.example` to `.env` and set:
 | `APP_DB_PASSWORD` | App role password. |
 | `CORS_ORIGINS` | Optional comma-separated extra browser origins, mainly for local Vite development. Leave blank on EC2; the public same-origin Nginx site is allowed automatically, so a changing public IP is not needed here. |
 | `SESSION_SECRET` | At least 32 random characters used to sign session cookies. |
-| `COOKIE_SECURE` | Set `true` to force the Secure cookie flag; otherwise HTTPS is detected through Nginx. |
+| `COOKIE_SECURE` | Keep `true` for the HTTPS deployment so session cookies are marked Secure. |
 
 Use long random hexadecimal database passwords so URL construction for `DATABASE_URL` and `TEST_DATABASE_URL` does not need special-character escaping. Generate `SESSION_SECRET` with `openssl rand -hex 32` on EC2. Leave `CORS_ORIGINS` blank on EC2; Nginx forwards the request host and protocol so Express recognizes the current public origin without a fixed IP. Do not commit `.env`, paste credentials into Git, or place SSH keys in the repository. On EC2, set permissions with `chmod 600 .env`.
 
@@ -139,7 +140,22 @@ chmod 600 .env
 docker compose config -q
 ```
 
-Set unique, long hexadecimal values for both passwords. Leave `CORS_ORIGINS` blank on EC2; do not pin it to the EC2 public IP. The exact secret values must stay private. Do not use a development or production database URL from another environment: Compose creates its own PostgreSQL container and constructs both URLs for this deployment.
+Set unique, long hexadecimal values for both passwords. Leave `CORS_ORIGINS` blank on EC2; do not pin it to the EC2 public IP. Set `COOKIE_SECURE=true`. HTTPS needs a valid certificate for a DNS name; point that name to the EC2 instance and put the certificate files at `deploy/certs/fullchain.pem` and `deploy/certs/privkey.pem` before starting Compose. A certificate for a DNS name continues to work when the instance IP changes, as long as DNS is updated. An Elastic IP can avoid changing the DNS target. The exact secret values must stay private. Do not use a development or production database URL from another environment: Compose creates its own PostgreSQL container and constructs both URLs for this deployment.
+
+For an initial Let's Encrypt certificate on Amazon Linux 2023, make sure the DNS A record for your domain points to this instance and inbound TCP 80 and 443 are allowed in the EC2 security group. Run Certbot standalone while the frontend is stopped:
+
+```bash
+sudo dnf install -y certbot
+docker compose stop frontend
+sudo certbot certonly --standalone -d shop.example.com -m you@example.com --agree-tos --no-eff-email
+mkdir -p deploy/certs
+sudo cp /etc/letsencrypt/live/shop.example.com/fullchain.pem deploy/certs/fullchain.pem
+sudo cp /etc/letsencrypt/live/shop.example.com/privkey.pem deploy/certs/privkey.pem
+sudo chown "$USER":"$USER" deploy/certs/fullchain.pem deploy/certs/privkey.pem
+chmod 600 deploy/certs/privkey.pem
+```
+
+Replace the example domain and email. The certificate and private key stay on EC2 and are ignored by Git. Renew certificates with Certbot and copy the renewed files back into `deploy/certs` before restarting the frontend.
 
 ### Build sequentially and start
 
@@ -154,14 +170,14 @@ docker compose ps
 Then check public and internal service health:
 
 ```bash
-curl -fsS http://127.0.0.1/api/health
-curl -fsS http://127.0.0.1/api/categories
-curl -fsS http://127.0.0.1/api/products
+curl -fsS https://127.0.0.1/api/health --insecure
+curl -fsS https://127.0.0.1/api/categories --insecure
+curl -fsS https://127.0.0.1/api/products --insecure
 docker compose exec database sh -lc 'pg_isready -U "$POSTGRES_USER" -d postgres'
 docker compose logs --tail=100 database backend frontend
 ```
 
-Open `http://<EC2_PUBLIC_IP>/` in a browser. Deep links such as `/products` are served by Nginx’s SPA fallback. `/api/*` is proxied internally to Express.
+Open `https://shop.example.com/` in a browser, replacing the example with your certificate-backed domain. Deep links such as `/products` are served by Nginx’s SPA fallback. `/api/*` is proxied internally to Express. Requests to HTTP port 80 redirect to HTTPS.
 
 ## Test the PostgreSQL integration suite
 
