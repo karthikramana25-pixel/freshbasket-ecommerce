@@ -1,7 +1,8 @@
 import { AppError } from './appError.js';
+import { requireCsrf } from '../auth/auth.middleware.js';
 
 const DELIVERY_SLOTS = new Set(['Tomorrow, 7–9 am', 'Tomorrow, 6–8 pm']);
-const PAYMENT_METHODS = new Set(['cash_on_delivery']);
+const PAYMENT_METHODS = new Set(['cash_on_delivery', 'razorpay']);
 const ID_PATTERN = /^[a-z0-9-]{1,60}$/;
 const IDEMPOTENCY_PATTERN = /^[A-Za-z0-9._:-]{16,128}$/;
 
@@ -94,9 +95,9 @@ export function validateCreateOrder(request, response, next) {
     const paymentMethod = cleanText(body.paymentMethod).toLowerCase();
     if (!PAYMENT_METHODS.has(paymentMethod)) {
       if (paymentMethod === 'upi' || paymentMethod === 'card') {
-        throw new AppError(422, 'PAYMENT_METHOD_UNAVAILABLE', 'Only Cash on Delivery is available. Online payments are not enabled.');
+        throw new AppError(422, 'PAYMENT_METHOD_UNAVAILABLE', 'Select Razorpay for online payments or choose Cash on Delivery.');
       }
-      details.push({ field: 'paymentMethod', message: 'Payment method must be cash_on_delivery.' });
+      details.push({ field: 'paymentMethod', message: 'Choose Cash on Delivery or Razorpay.' });
     }
 
     let rawDiscountCode = null;
@@ -121,4 +122,34 @@ export function validateCreateOrder(request, response, next) {
   } catch (error) {
     next(error);
   }
+}
+
+export function requireCsrfForRazorpayOrder(request, response, next) {
+  if (typeof request.body?.paymentMethod === 'string' && request.body.paymentMethod.trim().toLowerCase() === 'razorpay') {
+    return requireCsrf(request, response, next);
+  }
+  next();
+}
+
+export function validatePaymentVerification(request, response, next) {
+  const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body) ? request.body : {};
+  const { providerOrderId, paymentId, signature } = body;
+  if (typeof providerOrderId !== 'string' || !/^order_[A-Za-z0-9]+$/.test(providerOrderId)
+    || typeof paymentId !== 'string' || !/^pay_[A-Za-z0-9]+$/.test(paymentId)
+    || typeof signature !== 'string' || !/^[a-f\d]{64}$/i.test(signature)) {
+    return next(new AppError(422, 'VALIDATION_ERROR', 'Payment verification details are invalid.'));
+  }
+  request.validatedPayment = { providerOrderId, paymentId, signature };
+  next();
+}
+
+export function validatePaymentFailure(request, response, next) {
+  const body = request.body && typeof request.body === 'object' && !Array.isArray(request.body) ? request.body : {};
+  const { providerOrderId, paymentId } = body;
+  if (typeof providerOrderId !== 'string' || !/^order_[A-Za-z0-9]+$/.test(providerOrderId)
+    || typeof paymentId !== 'string' || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
+    return next(new AppError(422, 'VALIDATION_ERROR', 'Payment failure details are invalid.'));
+  }
+  request.validatedPaymentFailure = { providerOrderId, paymentId };
+  next();
 }

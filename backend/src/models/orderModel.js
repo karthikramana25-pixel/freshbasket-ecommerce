@@ -38,16 +38,19 @@ export async function findActiveCouponForUpdate(database, code) {
 }
 
 export async function insertOrder(database, order) {
+  const isOnline = order.paymentMethod === 'razorpay';
   const result = await database.query(`
     INSERT INTO orders
-      (address_id, order_status, payment_method, payment_status, discount_code,
-       subtotal, delivery_fee, discount_amount, total, delivery_slot)
-    VALUES ($1, 'placed', $2, 'pending', $3, $4, $5, $6, $7, $8)
+      (address_id, user_id, guest_session_id, order_status, payment_method, payment_status, discount_code,
+       subtotal, delivery_fee, discount_amount, total, delivery_slot, payment_expires_at)
+    VALUES ($1, $2, $3, $4, $5, 'pending', $6, $7, $8, $9, $10, $11, $12)
     RETURNING id, order_status, payment_method, payment_status, discount_code,
               subtotal, delivery_fee, discount_amount, total, currency,
-              delivery_slot, created_at
-  `, [order.addressId, order.paymentMethod, order.discountCode,
-    order.subtotal, order.deliveryFee, order.discountAmount, order.total, order.deliverySlot]);
+              delivery_slot, payment_expires_at, created_at
+  `, [order.addressId, order.userId || null, order.guestSessionId || null,
+    isOnline ? 'payment_pending' : 'placed', order.paymentMethod, order.discountCode,
+    order.subtotal, order.deliveryFee, order.discountAmount, order.total, order.deliverySlot,
+    order.paymentExpiresAt || null]);
   return result.rows[0];
 }
 
@@ -76,7 +79,7 @@ export async function findOrderById(database, id) {
   const orderResult = await database.query(`
     SELECT o.id, o.order_status, o.payment_method, o.payment_status, o.discount_code,
            o.subtotal, o.delivery_fee, o.discount_amount, o.total, o.currency,
-           o.delivery_slot, o.created_at,
+           o.delivery_slot, o.payment_expires_at, o.created_at,
            a.full_name, a.phone, a.line1, a.city, a.postal_code
     FROM orders AS o
     INNER JOIN addresses AS a ON a.id = o.address_id
@@ -100,6 +103,7 @@ export function mapOrder(order, rows) {
     status: order.order_status,
     paymentMethod: order.payment_method,
     paymentStatus: order.payment_status,
+    paymentExpiresAt: order.payment_expires_at,
     discountCode: order.discount_code,
     currency: order.currency.trim(),
     deliverySlot: order.delivery_slot,

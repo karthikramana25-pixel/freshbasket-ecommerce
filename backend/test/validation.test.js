@@ -48,11 +48,12 @@ test('order validation rejects repeated product IDs', () => {
   assert.match(error.details.map((detail) => detail.message).join(' '), /only once/);
 });
 
-test('order validation requires an idempotency key and COD only', () => {
+test('order validation requires an idempotency key and supports COD or Razorpay', () => {
   const missingKey = validate(validOrder, {});
   assert.equal(missingKey.error?.code, 'IDEMPOTENCY_KEY_REQUIRED');
   const onlinePayment = validate({ ...validOrder, paymentMethod: 'card' });
   assert.equal(onlinePayment.error?.code, 'PAYMENT_METHOD_UNAVAILABLE');
+  assert.equal(validate({ ...validOrder, paymentMethod: 'razorpay' }).error, undefined);
 });
 
 test('order totals match the storefront rule using server prices', () => {

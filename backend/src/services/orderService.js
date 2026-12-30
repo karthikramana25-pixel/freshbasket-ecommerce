@@ -12,15 +12,20 @@ import {
   reduceStock,
 } from '../models/orderModel.js';
 import { calculateLineTotal, calculateOrderTotals } from './pricingService.js';
+import { paymentReservationExpiry } from '../payments/paymentService.js';
 
-function hashRequest(order) {
-  return createHash('sha256').update(JSON.stringify(order)).digest('hex');
+function hashRequest(order, identity) {
+  const ownerKey = order.paymentMethod === 'razorpay' ? (identity.userId || identity.sessionId || null) : null;
+  return createHash('sha256').update(JSON.stringify({ order, ownerKey })).digest('hex');
 }
 
 export function createOrderService(pool) {
   return {
-    async createOrder(order, idempotencyKey) {
-      const requestHash = hashRequest(order);
+    async createOrder(order, idempotencyKey, identity = {}) {
+      if (order.paymentMethod === 'razorpay' && !identity.userId && !identity.sessionId) {
+        throw new AppError(403, 'CHECKOUT_SESSION_REQUIRED', 'Refresh checkout and try again.');
+      }
+      const requestHash = hashRequest(order, identity);
       const client = await pool.connect();
       let inTransaction = false;
       try {
@@ -79,6 +84,9 @@ export function createOrderService(pool) {
         const savedOrder = await insertOrder(client, {
           addressId: address.id,
           paymentMethod: order.paymentMethod,
+          userId: identity.userId,
+          guestSessionId: identity.userId ? null : (order.paymentMethod === 'razorpay' ? identity.sessionId : null),
+          paymentExpiresAt: order.paymentMethod === 'razorpay' ? paymentReservationExpiry() : null,
           discountCode: order.discountCode,
           ...totals,
           deliverySlot: order.deliverySlot,

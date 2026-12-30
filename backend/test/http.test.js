@@ -27,6 +27,7 @@ test('HTTP routes return health, catalog data, not-found, and validation respons
     databasePool: fakePool,
     corsOrigins: ['http://localhost:5173'],
     sessionSecret: randomBytes(32).toString('hex'),
+    paymentGateway: { keyId: '', configured: false },
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise((resolve, reject) => {
@@ -64,6 +65,12 @@ test('HTTP routes return health, catalog data, not-found, and validation respons
         body: JSON.stringify({ items: [{ productId: 'tomatoes', quantity: 0 }] }),
       });
       assert.equal(badQuantity.status, 422);
+      const noGateway = await fetch(`${baseUrl}/api/orders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'http-razorpay-order-key-01' },
+        body: JSON.stringify({ paymentMethod: 'razorpay' }),
+      });
+      assert.equal(noGateway.status, 503, 'online checkout is unavailable until server credentials are configured');
       const denied = await fetch(`${baseUrl}/api/health`, { headers: { Origin: 'https://not-allowed.example' } });
       assert.equal(denied.status, 403);
     });

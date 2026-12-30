@@ -10,6 +10,8 @@ import { createOrderRouter } from './routes/orderRoutes.js';
 import { createProductRouter } from './routes/productRoutes.js';
 import { createAuthRouter } from './auth/auth.routes.js';
 import { createSessionMiddleware, createSessionStore } from './config/session.js';
+import { createPaymentRoutes } from './payments/paymentRoutes.js';
+import { createRazorpayGateway } from './payments/razorpayGateway.js';
 
 export function createApp({
   databasePool = pool,
@@ -18,6 +20,7 @@ export function createApp({
   sessionStore = createSessionStore(databasePool),
   loginLimit = 5,
   loginWindowMs,
+  paymentGateway,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -39,6 +42,13 @@ export function createApp({
     }
     return cors({ ...corsOptions, origin })(request, response, next);
   });
+  const gateway = paymentGateway || createRazorpayGateway({
+    keyId: env.razorpayKeyId,
+    keySecret: env.razorpayKeySecret,
+    webhookSecret: env.razorpayWebhookSecret,
+  });
+  const payments = createPaymentRoutes(databasePool, gateway);
+  app.post('/api/payments/razorpay/webhook', express.raw({ type: 'application/json', limit: '256kb' }), payments.webhook);
   app.use(express.json({ limit: '100kb' }));
   app.use(createSessionMiddleware({ store: sessionStore, secret: sessionSecret }));
 
@@ -46,7 +56,8 @@ export function createApp({
   app.use('/api/health', createHealthRouter(databasePool));
   app.use('/api/categories', createCategoryRouter(databasePool));
   app.use('/api/products', createProductRouter(databasePool));
-  app.use('/api/orders', createOrderRouter(databasePool));
+  app.use('/api/payments', payments.router);
+  app.use('/api/orders', createOrderRouter(databasePool, { paymentGateway: gateway }));
 
   app.use(notFound);
   app.use(errorHandler);

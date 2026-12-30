@@ -14,6 +14,9 @@ export const env = {
   corsOrigins: (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
     .split(',').map((origin) => origin.trim()).filter(Boolean),
   dbSsl: booleanFromEnv(process.env.DB_SSL),
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
+  razorpayWebhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || '',
 };
 
 export function assertServerConfig() {

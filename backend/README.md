@@ -1,6 +1,6 @@
 # SK Organics API
 
-Express and PostgreSQL REST API for the FreshBasket storefront. Product/order reads, account authentication, and order placement use PostgreSQL as the source of truth. The only accepted checkout method is Cash on Delivery.
+Express and PostgreSQL REST API for FreshBasket. Product/order data, account authentication, server-calculated pricing, COD, and Razorpay checkout use PostgreSQL as the source of truth.
 
 ## Setup
 
@@ -15,6 +15,7 @@ npm install
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/001_authentication.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/002_razorpay_payments.sql
 npm run dev
 ```
 
@@ -30,6 +31,7 @@ The API listens at `http://localhost:4000`. The additive migration creates `user
 - `src/routes/`: health, category, product, and order route definitions.
 - `src/controllers/`: HTTP request/response handlers.
 - `src/services/`: product lookup, pricing, and transactional order logic.
+- `src/payments/`: server-created Razorpay orders, payment signature checks, webhook processing, reservation expiry, and late-payment refunds.
 - `src/models/`: parameterized PostgreSQL statements.
 - `src/middleware/`: payload/ID validation, async forwarding, and error formatting.
 - `database/schema.sql`, `database/seed.sql`: schema and sample data.
@@ -53,7 +55,16 @@ GET  /api/products?category=fruits&search=straw
 GET  /api/products/:id
 POST /api/orders
 GET  /api/orders/:id
+POST /api/payments/orders/:id/razorpay-order
+POST /api/payments/orders/:id/verify
+POST /api/payments/orders/:id/failed
+GET  /api/payments/orders/:id/status
+POST /api/payments/razorpay/webhook
 ```
+
+Order creation accepts `cash_on_delivery` and, when Test Mode credentials are configured, `razorpay`. The backend reads current product prices, validates the coupon, and calculates every total. Razorpay order creation, callback verification, payment status, and webhooks are separate operations. Payment endpoints require the checkout CSRF token and bind orders to the signed-in customer or the guest checkout session.
+
+The webhook endpoint reads its exact raw request bytes before the JSON parser, verifies `X-Razorpay-Signature`, and deduplicates `x-razorpay-event-id`. API and webhook secrets never appear in responses. Use Test Mode first and configure `payment.captured`, `payment.failed`, `order.paid`, and `refund.processed` webhook events.
 
 `GET /api/health` returns HTTP 200 with `database: "connected"`, or 503 when PostgreSQL is unavailable. Product IDs match the frontend slugs. Product search is literal and case-insensitive.
 

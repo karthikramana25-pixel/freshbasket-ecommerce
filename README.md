@@ -1,11 +1,11 @@
 # FreshBasket EC2 deployment
 
-This repository contains the existing React storefront and Express/PostgreSQL API, plus a three-container Docker deployment for a small Amazon Linux 2023 EC2 instance. The React app remains on its current mock data/localStorage flow; it is not connected to the API. Connect it only after the PostgreSQL integration test suite passes.
+This repository contains the React storefront and Express/PostgreSQL API, plus a three-container Docker deployment for a small Amazon Linux 2023 EC2 instance. The storefront keeps its mock product catalog and localStorage cart; checkout sends order and payment requests to the API. The API calculates final order amounts from PostgreSQL prices.
 
 ## Container architecture
 
 ```text
-Internet :80
+Internet :80 (redirect) / :443 (HTTPS)
     |
     v
 frontend (Nginx + Vite production build)
@@ -43,6 +43,9 @@ Copy `.env.example` to `.env` and set:
 | `CORS_ORIGINS` | Optional comma-separated extra browser origins, mainly for local Vite development. Leave blank on EC2; the public same-origin Nginx site is allowed automatically, so a changing public IP is not needed here. |
 | `SESSION_SECRET` | At least 32 random characters used to sign session cookies. |
 | `COOKIE_SECURE` | Keep `true` for the HTTPS deployment so session cookies are marked Secure. |
+| `RAZORPAY_KEY_ID` | Razorpay Test Mode API key ID; the backend returns it to Checkout as a public identifier. |
+| `RAZORPAY_KEY_SECRET` | Razorpay Test Mode API secret; backend only. |
+| `RAZORPAY_WEBHOOK_SECRET` | Webhook signing secret configured in Razorpay; backend only and separate from the API secret. |
 
 Use long random hexadecimal database passwords so URL construction for `DATABASE_URL` and `TEST_DATABASE_URL` does not need special-character escaping. Generate `SESSION_SECRET` with `openssl rand -hex 32` on EC2. Leave `CORS_ORIGINS` blank on EC2; Nginx forwards the request host and protocol so Express recognizes the current public origin without a fixed IP. Do not commit `.env`, paste credentials into Git, or place SSH keys in the repository. On EC2, set permissions with `chmod 600 .env`.
 
@@ -64,9 +67,11 @@ docker compose build backend
 docker compose build frontend
 docker compose up -d
 docker compose ps
-Invoke-RestMethod http://localhost/api/health
-Invoke-RestMethod http://localhost/api/products
+curl.exe -kfsS https://localhost/api/health
+curl.exe -kfsS https://localhost/api/products
 ```
+
+The local Compose frontend also needs certificate files at `deploy/certs/fullchain.pem` and `deploy/certs/privkey.pem` before it can start.
 
 The schema and seed scripts run only when PostgreSQL initializes an empty volume. Restarting the containers preserves data. Do not run `docker compose down -v` unless you intentionally want to destroy the persistent database volume.
 
@@ -75,6 +80,8 @@ Authentication uses the additive migration in `backend/database/migrations/001_a
 ```bash
 docker compose exec -T database sh -lc 'psql -v ON_ERROR_STOP=1 -U "$APP_DB_USER" -d ecommerce' < backend/database/migrations/001_authentication.sql
 ```
+
+The payment migration is also applied automatically on a fresh volume. For an existing volume, apply `002_razorpay_payments.sql` before rebuilding/restarting the backend using the command in the deployment section below.
 
 The session table is PostgreSQL-backed. Cookies are HttpOnly and SameSite=Lax; HTTPS requests get Secure automatically behind the Nginx proxy. Login and registration use a session-bound CSRF token. The Vite dev server proxies `/api` to `http://127.0.0.1:4000` by default; override with `VITE_API_PROXY` if the backend uses another local port.
 
@@ -140,7 +147,7 @@ chmod 600 .env
 docker compose config -q
 ```
 
-Set unique, long hexadecimal values for both passwords. Leave `CORS_ORIGINS` blank on EC2; do not pin it to the EC2 public IP. Set `COOKIE_SECURE=true`. HTTPS needs a valid certificate for a DNS name; point that name to the EC2 instance and put the certificate files at `deploy/certs/fullchain.pem` and `deploy/certs/privkey.pem` before starting Compose. A certificate for a DNS name continues to work when the instance IP changes, as long as DNS is updated. An Elastic IP can avoid changing the DNS target. The exact secret values must stay private. Do not use a development or production database URL from another environment: Compose creates its own PostgreSQL container and constructs both URLs for this deployment.
+Set unique, long hexadecimal values for both passwords. Leave `CORS_ORIGINS` blank on EC2; do not pin it to the EC2 public IP. Set `COOKIE_SECURE=true`. HTTPS needs a valid certificate for a DNS name; point that name to the EC2 instance and put the certificate files at `deploy/certs/fullchain.pem` and `deploy/certs/privkey.pem` before starting Compose. A certificate for a DNS name continues to work when the instance IP changes, as long as DNS is updated. An Elastic IP can avoid changing the DNS target. Configure Razorpay Test Mode credentials only until the full test plan passes. Keep database, session, API-secret, and webhook-secret values private. Do not use a development or production database URL from another environment: Compose creates its own PostgreSQL container and constructs both URLs for this deployment.
 
 For an initial Let's Encrypt certificate on Amazon Linux 2023, make sure the DNS A record for your domain points to this instance and inbound TCP 80 and 443 are allowed in the EC2 security group. Run Certbot standalone while the frontend is stopped:
 
@@ -163,9 +170,19 @@ Replace the example domain and email. The certificate and private key stay on EC
 docker compose pull database
 docker compose build backend
 docker compose build frontend
-docker compose up -d
+docker compose up -d database
 docker compose ps
 ```
+
+When updating an existing deployment with persistent PostgreSQL data, apply the additive payment migration once before recreating the backend. The database container has the repository SQL mounted read-only and the restricted app credentials in its environment:
+
+```bash
+docker compose up -d --wait database
+docker compose exec -T database sh -lc 'export PGPASSWORD="$APP_DB_PASSWORD"; psql --set=ON_ERROR_STOP=1 --username="$APP_DB_USER" --dbname=ecommerce --file=/opt/ecommerce/database/migrations/002_razorpay_payments.sql'
+docker compose up -d --force-recreate backend frontend
+```
+
+The migration is safe to re-run and does not delete existing orders or catalog data. New empty database volumes apply it automatically through the initialization script.
 
 Then check public and internal service health:
 
@@ -179,11 +196,23 @@ docker compose logs --tail=100 database backend frontend
 
 Open `https://shop.example.com/` in a browser, replacing the example with your certificate-backed domain. Deep links such as `/products` are served by Nginx’s SPA fallback. `/api/*` is proxied internally to Express. Requests to HTTP port 80 redirect to HTTPS.
 
+## Razorpay Test Mode
+
+1. In the [Razorpay Standard Checkout integration guide](https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps/), switch the Dashboard to **Test Mode** and create API keys. Put the key ID and key secret in the backend `.env` variables above. Do not create `VITE_` payment variables or put the API secret in frontend files.
+2. Configure a webhook at `https://shop.example.com/api/payments/razorpay/webhook`. Subscribe to `payment.captured`, `payment.failed`, `order.paid`, and `refund.processed`. Set a webhook secret and copy that exact value into `RAZORPAY_WEBHOOK_SECRET` in `.env`.
+3. Recreate the backend after setting the variables: `docker compose up -d --force-recreate backend frontend`.
+4. Use Razorpay Test Mode Checkout methods and test credentials from its integration guide. The app only shows success after backend signature verification and confirmation that the payment is captured; webhooks provide the asynchronous recovery path.
+5. Use the provider’s documented failure test flow. Retry creates another Razorpay provider order under the same FreshBasket order while its 15-minute inventory reservation is active.
+
+The backend stores provider order/payment references and webhook event IDs, never card details. Razorpay order amounts come from the server-calculated INR total converted to paise. Failed or expired reservations restore stock once. A captured payment that arrives after stock was released is marked for refund and sent through Razorpay’s refund API; it stays pending until Razorpay confirms processing. COD keeps its existing immediate stock decrement flow.
+
+Switch to Live Mode only after separate approval and end-to-end testing. Replace test credentials only in the backend environment, verify webhook configuration, and recreate the backend. Never mix test and live keys.
+
 ## Test the PostgreSQL integration suite
 
 The suite’s `TEST_DATABASE_URL` is explicitly `ecommerce_test`; it refuses to run unless the database name is exactly `ecommerce_test` and different from `DATABASE_URL`. It applies schema and fixtures, truncates test orders, and tests endpoints, validation, coupon handling, inventory, snapshots, idempotency, and concurrent last-unit purchases.
 
-Run only after Compose reports the services healthy:
+Run only after Compose reports the services healthy. Integration setup and destructive fixtures are guarded to the isolated `ecommerce_test` database:
 
 ```bash
 docker compose exec -T backend node test/integration.test.js
@@ -207,7 +236,7 @@ docker compose start
 docker compose exec -T database sh -c 'pg_dump -U "$APP_DB_USER" ecommerce' > "ecommerce-$(date +%F-%H%M%S).sql"
 ```
 
-Keep backups outside the repository and protect them as sensitive data. The frontend currently uses its mock catalog and localStorage cart; this deployment intentionally does not connect the React UI to the API before the PostgreSQL integration suite has passed.
+Keep backups outside the repository and protect them as sensitive data. The frontend uses its mock catalog and localStorage cart; checkout and customer authentication use the same-origin API. Run the PostgreSQL integration suite only against `ecommerce_test` before enabling Razorpay Test Mode.
 
 ## Verification status
 
